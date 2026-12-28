@@ -1,0 +1,39 @@
+name: Update oil price
+
+on:
+  schedule:
+    - cron: "47 21 1-3 * *"   # 매달 2·3·4일 06:47 (한국시간)
+  workflow_dispatch:           # Actions 화면에서 직접 실행하는 버튼
+    inputs:
+      month:
+        description: "받을 달 (예: 2026-10). 비워 두면 지난달"
+        required: false
+
+permissions:
+  contents: write              # oil-price.json을 저장소에 커밋하기 위한 권한
+
+concurrency:
+  group: update-oil
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: 서울 유가 받기
+        env:
+          OPINET_KEY: ${{ secrets.OPINET_KEY }}
+          TARGET_MONTH: ${{ inputs.month }}
+        run: python3 update_oil.py
+
+      - name: 저장소에 반영
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add oil-price.json
+          git diff --cached --quiet && exit 0
+          git commit -m "chore: update oil price ($(TZ=Asia/Seoul date +%F))"
+          git pull --rebase
+          git push
